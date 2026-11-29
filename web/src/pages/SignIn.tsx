@@ -58,7 +58,7 @@ export function SignIn() {
         placeholder="Digite sua senha"
       />
 
-      <p className="text-sm text-red-600 text-center my-4 font-medium min-h-5">
+      <p className="text-sm text-red-600 text-center my-3 font-medium min-h-5">
         {state?.message}
       </p>
 
