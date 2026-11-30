@@ -17,7 +17,7 @@ export function Dashboard() {
 
   const PER_PAGE = 5;
 
-  async function fetchRefunds(e: React.SubmitEvent<HTMLFormElement>) {
+  async function fetchRefunds() {
     try {
       const response = await api.get<RefundsPaginationAPIResponse>(
         `/refunds?name=${name.trim()}&page=${page}&perPage=${PER_PAGE}`,
