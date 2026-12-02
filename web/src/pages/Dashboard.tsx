@@ -9,11 +9,14 @@ import { Button } from "../components/Button";
 import { Pagination } from "../components/Pagination";
 import { RefundItem, type RefundItemProps } from "../components/RefundItem";
 
+const SKELETON_ROWS = [0, 1, 2, 3, 4];
+
 export function Dashboard() {
   const [name, setName] = useState("");
   const [page, setPage] = useState(1);
   const [totalOfPage, setTotalOfPage] = useState(0);
   const [refunds, setRefunds] = useState<RefundItemProps[]>([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const PER_PAGE = 5;
 
@@ -42,6 +45,8 @@ export function Dashboard() {
       }
 
       alert("Não foi possível carregar");
+    } finally {
+      setHasLoaded(true);
     }
   }
 
@@ -86,10 +91,28 @@ export function Dashboard() {
         </Button>
       </form>
 
-      <div className="my-6 flex flex-col gap-4 max-h-85.5 overflow-y-scroll">
-        {refunds.map((item) => (
-          <RefundItem key={item.id} data={item} href={`/refund/${item.id}`} />
-        ))}
+      <div
+        aria-busy={!hasLoaded}
+        className="my-6 flex flex-col gap-4 max-h-85.5 overflow-y-scroll"
+      >
+        {hasLoaded
+          ? refunds.map((item) => (
+              <RefundItem key={item.id} data={item} to={`/refund/${item.id}`} />
+            ))
+          : SKELETON_ROWS.map((row) => (
+              <div
+                key={row}
+                aria-hidden="true"
+                className="flex animate-pulse items-center gap-3 rounded-md p-2"
+              >
+                <span className="size-8 shrink-0 rounded-full bg-gray-400" />
+                <div className="flex flex-1 flex-col gap-2">
+                  <span className="h-3 w-24 rounded bg-gray-300" />
+                  <span className="h-2.5 w-16 rounded bg-gray-400" />
+                </div>
+                <span className="h-3 w-14 rounded bg-gray-300" />
+              </div>
+            ))}
       </div>
 
       <Pagination

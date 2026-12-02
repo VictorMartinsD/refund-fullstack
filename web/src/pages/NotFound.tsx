@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 function Logo() {
   return (
-    <a
-      href="/"
+    <Link
+      to="/"
       className="inline-flex items-center gap-2 text-lg font-bold text-green-100 transition ease-linear hover:text-green-200"
     >
       <svg
@@ -20,7 +21,7 @@ function Logo() {
         <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" />
       </svg>
       refund
-    </a>
+    </Link>
   );
 }
 
@@ -108,12 +109,12 @@ export function NotFound() {
           </dl>
 
           <div className="mt-8 flex flex-col gap-3">
-            <a
-              href="/"
+            <Link
+              to="/"
               className="flex h-12 items-center justify-center rounded-lg bg-green-100 text-sm font-bold text-gray-500 outline-green-200 transition ease-linear hover:bg-green-200 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Voltar para o início
-            </a>
+            </Link>
             <button
               type="button"
               onClick={() => window.history.back()}

@@ -1,6 +1,7 @@
 import { useActionState } from "react";
 import { z, ZodError } from "zod";
 import { AxiosError } from "axios";
+import { Link } from "react-router";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { Input } from "../components/Input";
@@ -66,12 +67,12 @@ export function SignIn() {
         Entrar
       </Button>
 
-      <a
-        href="signup"
+      <Link
+        to="/signup"
         className="text-sm font-semibold text-gray-100 m-10 mb-4 text-center hover:text-green-800 transition ease-linear"
       >
         Criar conta
-      </a>
+      </Link>
     </form>
   );
 }

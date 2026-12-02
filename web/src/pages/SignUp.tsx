@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Input } from "../components/Input";
 import { z, ZodError } from "zod";
 import { AxiosError } from "axios";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
 
@@ -105,12 +105,12 @@ export function SignUp() {
         Cadastrar
       </Button>
 
-      <a
-        href="/"
+      <Link
+        to="/"
         className="text-sm font-semibold text-gray-100 m-10 mb-4 text-center hover:text-green-800 transition ease-linear"
       >
         Já tenho uma conta
-      </a>
+      </Link>
     </form>
   );
 }
