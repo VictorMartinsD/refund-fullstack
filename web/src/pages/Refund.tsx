@@ -22,21 +22,22 @@ const refundSchema = z.object({
 });
 
 export function Refund() {
+  const navigate = useNavigate();
+  const params = useParams<{ id: string }>();
+
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingRefund, setIsLoadingRefund] = useState(!!params.id);
   const [file, setFile] = useState<File | null>(null);
   const [fileURL, setFileURL] = useState<string | null>(null);
-
-  const navigate = useNavigate();
-  const params = useParams<{ id: string }>();
 
   async function onSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (params.id) {
-      return navigate(-1);
+      return navigate("/", { replace: true });
     }
 
     try {
@@ -81,6 +82,8 @@ export function Refund() {
   }
 
   async function fetchRefund(id: string) {
+    setIsLoadingRefund(true);
+
     try {
       const { data } = await api.get<RefundAPIResponse>(`/refunds/${id}`);
 
@@ -96,6 +99,8 @@ export function Refund() {
       }
 
       alert("Não foi possível carregar");
+    } finally {
+      setIsLoadingRefund(false);
     }
   }
 
@@ -152,15 +157,23 @@ export function Refund() {
         />
       </div>
 
-      {params.id && fileURL ? (
-        <a
-          href={api.getUri({ url: `/uploads/${encodeURIComponent(fileURL)}` })}
-          target="_blank"
-          className="text-sm text-green-100 font-semibold flex items-center justify-center gap-2 my-6 hover:opacity-70 transition ease-linear"
-        >
-          <img src={fileSvg} alt="Ícone de arquivo" />
-          Abrir comprovante
-        </a>
+      {params.id ? (
+        fileURL ? (
+          <a
+            href={api.getUri({ url: `/uploads/${encodeURIComponent(fileURL)}` })}
+            target="_blank"
+            className="text-sm text-green-100 font-semibold flex items-center justify-center gap-2 my-6 hover:opacity-70 transition ease-linear"
+          >
+            <img src={fileSvg} alt="Ícone de arquivo" />
+            Abrir comprovante
+          </a>
+        ) : (
+          <p role="status" className="my-6 text-center text-sm text-gray-200">
+            {isLoadingRefund
+              ? "Carregando comprovante..."
+              : "Comprovante indisponível."}
+          </p>
+        )
       ) : (
         <Upload
           filename={file && file.name}
