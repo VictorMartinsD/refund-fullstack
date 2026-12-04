@@ -33,6 +33,12 @@ export function Refund() {
   const [file, setFile] = useState<File | null>(null);
   const [fileURL, setFileURL] = useState<string | null>(null);
 
+  function handleAmountChange(value: string) {
+    const digits = value.replace(/\D/g, "");
+
+    setAmount(digits ? formatCurrency(Number(digits) / 100).trim() : "");
+  }
+
   async function onSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
 
@@ -55,7 +61,7 @@ export function Refund() {
       const data = refundSchema.parse({
         name,
         category,
-        amount: amount.replace(",", "."),
+        amount: Number(amount.replace(/\D/g, "")) / 100,
       });
 
       await api.post("/refunds", {
@@ -152,7 +158,8 @@ export function Refund() {
           legend="Valor"
           required
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          inputMode="numeric"
+          onChange={(e) => handleAmountChange(e.target.value)}
           disabled={!!params.id}
         />
       </div>
