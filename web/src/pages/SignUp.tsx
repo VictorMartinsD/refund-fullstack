@@ -5,6 +5,7 @@ import { AxiosError } from "axios";
 import { Link, useNavigate } from "react-router";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
+import { useAuth } from "../hooks/useAuth";
 
 const signupSchema = z
   .object({
@@ -27,6 +28,7 @@ export function SignUp() {
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const auth = useAuth();
   const navigate = useNavigate();
 
   async function onSubmit(e: React.FormEvent) {
@@ -42,15 +44,21 @@ export function SignUp() {
         passwordConfirm,
       });
 
+      const normalizedEmail = data.email.trim().toLowerCase();
+
       await api.post("/users", {
         name: data.name,
-        email: data.email,
+        email: normalizedEmail,
         password: data.password,
       });
 
-      if (confirm("Cadastrado com sucesso. Ir para tela de entrar?")) {
-        navigate("/");
-      }
+      const response = await api.post("/sessions", {
+        email: normalizedEmail,
+        password: data.password,
+      });
+
+      auth.save(response.data);
+      navigate("/", { replace: true });
     } catch (error) {
       console.log(error);
 
