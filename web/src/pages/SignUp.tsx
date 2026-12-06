@@ -56,11 +56,42 @@ const noCriterionErrors: CriteriaStatus = {
   match: false,
 };
 
+function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      {visible ? (
+        <>
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </>
+      ) : (
+        <>
+          <path d="m3 3 18 18" />
+          <path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3.1 3.8" />
+          <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.4 0 2.7-.4 3.8-1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function SignUp() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isPasswordConfirmVisible, setIsPasswordConfirmVisible] =
+    useState(false);
   const [criterionErrors, setCriterionErrors] =
     useState<CriteriaStatus>(noCriterionErrors);
   const [isLoading, setIsLoading] = useState(false);
@@ -219,17 +250,43 @@ export function SignUp() {
       <Input
         required
         legend="Senha"
-        type="password"
+        type={isPasswordVisible ? "text" : "password"}
         placeholder="Digite sua senha"
         onChange={(e) => updatePassword(e.target.value)}
+        rightElement={
+          <button
+            type="button"
+            aria-label={isPasswordVisible ? "Ocultar senha" : "Mostrar senha"}
+            aria-pressed={isPasswordVisible}
+            onClick={() => setIsPasswordVisible((visible) => !visible)}
+            className="text-gray-300 hover:text-green-100 focus-visible:ring-2 focus-visible:ring-green-100"
+          >
+            <PasswordVisibilityIcon visible={isPasswordVisible} />
+          </button>
+        }
       />
 
       <Input
         required
         legend="Confirmação da senha"
-        type="password"
+        type={isPasswordConfirmVisible ? "text" : "password"}
         placeholder="Digite sua senha"
         onChange={(e) => updatePassword(e.target.value, true)}
+        rightElement={
+          <button
+            type="button"
+            aria-label={
+              isPasswordConfirmVisible
+                ? "Ocultar confirmação da senha"
+                : "Mostrar confirmação da senha"
+            }
+            aria-pressed={isPasswordConfirmVisible}
+            onClick={() => setIsPasswordConfirmVisible((visible) => !visible)}
+            className="text-gray-300 hover:text-green-100 focus-visible:ring-2 focus-visible:ring-green-100"
+          >
+            <PasswordVisibilityIcon visible={isPasswordConfirmVisible} />
+          </button>
+        }
       />
 
       <ul className="flex flex-col gap-2 text-sm" aria-live="polite">
