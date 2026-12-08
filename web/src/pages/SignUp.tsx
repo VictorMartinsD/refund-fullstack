@@ -6,10 +6,11 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
 import { useAuth } from "../hooks/useAuth";
+import { displayNameSchema } from "../utils/validation";
 
 const signupSchema = z
   .object({
-    name: z.string().trim().min(1, { message: "Informe o nome" }),
+    name: displayNameSchema,
     email: z.email({ message: "E-mail inválido" }),
     password: z
       .string()

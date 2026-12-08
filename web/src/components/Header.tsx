@@ -1,6 +1,7 @@
 import logoSvg from "../assets/logo.svg";
 import logoutSvg from "../assets/logout.svg";
 import { useAuth } from "../hooks/useAuth";
+import { Link } from "react-router";
 
 export function Header() {
   const auth = useAuth();
@@ -10,9 +11,12 @@ export function Header() {
       <img src={logoSvg} alt="Logo" className="my-8" />
 
       <div className="flex items-center gap-3">
-        <span className="text-sm font-semibold text-gray-200">
+        <Link
+          to="/profile"
+          className="text-sm font-semibold text-gray-200 hover:text-green-100 focus-visible:outline-2 focus-visible:outline-green-100"
+        >
           Olá, {auth.session?.user.name}
-        </span>
+        </Link>
 
         <img
           src={logoutSvg}

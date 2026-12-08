@@ -6,6 +6,7 @@ type AuthContext = {
   isLoading: boolean;
   session: null | UserAPIResponse;
   save: (data: UserAPIResponse) => void;
+  updateUserName: (name: string) => void;
   remove: () => void;
 };
 
@@ -27,6 +28,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.defaults.headers.common["Authorization"] = `Bearer ${data.token}`;
 
     setSession(data);
+  }
+
+  function updateUserName(name: string) {
+    if (!session) return;
+
+    const updatedUser = { ...session.user, name };
+
+    localStorage.setItem(
+      `${LOCAL_STORAGE_KEY}:user`,
+      JSON.stringify(updatedUser),
+    );
+    setSession({ ...session, user: updatedUser });
   }
 
   function remove() {
@@ -59,7 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ session, save, isLoading, remove }}>
+    <AuthContext.Provider
+      value={{ session, save, updateUserName, isLoading, remove }}
+    >
       {children}
     </AuthContext.Provider>
   );
