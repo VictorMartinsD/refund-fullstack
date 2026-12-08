@@ -6,7 +6,14 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
 import { useAuth } from "../hooks/useAuth";
-import { displayNameSchema } from "../utils/validation";
+import { PasswordVisibilityIcon } from "../components/PasswordVisibilityIcon";
+import {
+  displayNameSchema,
+  getPasswordCriteriaStatus,
+  noPasswordCriterionErrors,
+  passwordCriterionIds,
+  type PasswordCriteriaStatus,
+} from "../utils/validation";
 
 const signupSchema = z
   .object({
@@ -22,69 +29,6 @@ const signupSchema = z
     path: ["passwordConfirm"],
   });
 
-const criterionIds = [
-  "minLength",
-  "lowercase",
-  "uppercase",
-  "number",
-  "special",
-  "match",
-] as const;
-
-type CriterionId = (typeof criterionIds)[number];
-type CriteriaStatus = Record<CriterionId, boolean>;
-
-function getCriteriaStatus(
-  password: string,
-  passwordConfirm: string,
-): CriteriaStatus {
-  return {
-    minLength: password.length >= 8,
-    lowercase: /\p{Ll}/u.test(password),
-    uppercase: /\p{Lu}/u.test(password),
-    number: /\p{N}/u.test(password),
-    special: /[^\p{L}\p{N}\s]/u.test(password),
-    match: password.length > 0 && password === passwordConfirm,
-  };
-}
-
-const noCriterionErrors: CriteriaStatus = {
-  minLength: false,
-  lowercase: false,
-  uppercase: false,
-  number: false,
-  special: false,
-  match: false,
-};
-
-function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-5 w-5"
-    >
-      {visible ? (
-        <>
-          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-          <circle cx="12" cy="12" r="3" />
-        </>
-      ) : (
-        <>
-          <path d="m3 3 18 18" />
-          <path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3.1 3.8" />
-          <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.4 0 2.7-.4 3.8-1" />
-        </>
-      )}
-    </svg>
-  );
-}
-
 export function SignUp() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -94,10 +38,10 @@ export function SignUp() {
   const [isPasswordConfirmVisible, setIsPasswordConfirmVisible] =
     useState(false);
   const [criterionErrors, setCriterionErrors] =
-    useState<CriteriaStatus>(noCriterionErrors);
+    useState<PasswordCriteriaStatus>(noPasswordCriterionErrors);
   const [isLoading, setIsLoading] = useState(false);
 
-  const criteriaStatus = getCriteriaStatus(password, passwordConfirm);
+  const criteriaStatus = getPasswordCriteriaStatus(password, passwordConfirm);
 
   const auth = useAuth();
   const navigate = useNavigate();
@@ -107,14 +51,18 @@ export function SignUp() {
 
     setCriterionErrors(
       Object.fromEntries(
-        criterionIds.map((criterionId) => [
+        passwordCriterionIds.map((criterionId) => [
           criterionId,
           !criteriaStatus[criterionId],
         ]),
-      ) as CriteriaStatus,
+      ) as PasswordCriteriaStatus,
     );
 
-    if (criterionIds.some((criterionId) => !criteriaStatus[criterionId])) {
+    if (
+      passwordCriterionIds.some(
+        (criterionId) => !criteriaStatus[criterionId],
+      )
+    ) {
       return;
     }
 
@@ -167,7 +115,7 @@ export function SignUp() {
       setPassword(value);
     }
 
-    const updatedStatus = getCriteriaStatus(
+    const updatedStatus = getPasswordCriteriaStatus(
       isConfirmation ? password : value,
       isConfirmation ? value : passwordConfirm,
     );
@@ -175,11 +123,11 @@ export function SignUp() {
     setCriterionErrors(
       (currentErrors) =>
         Object.fromEntries(
-          criterionIds.map((criterionId) => [
+          passwordCriterionIds.map((criterionId) => [
             criterionId,
             currentErrors[criterionId] && !updatedStatus[criterionId],
           ]),
-        ) as CriteriaStatus,
+        ) as PasswordCriteriaStatus,
     );
   }
 
