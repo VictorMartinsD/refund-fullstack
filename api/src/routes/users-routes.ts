@@ -7,5 +7,10 @@ const usersController = new UsersController();
 
 usersRoutes.post("/", usersController.create);
 usersRoutes.patch("/me", ensureAuthenticated, usersController.updateName);
+usersRoutes.patch(
+  "/me/password",
+  ensureAuthenticated,
+  usersController.updatePassword,
+);
 
 export { usersRoutes };
