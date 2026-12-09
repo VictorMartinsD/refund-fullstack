@@ -12,5 +12,20 @@ usersRoutes.patch(
   ensureAuthenticated,
   usersController.updatePassword,
 );
+usersRoutes.get(
+  "/me/email/availability",
+  ensureAuthenticated,
+  usersController.checkEmailAvailability,
+);
+usersRoutes.post(
+  "/me/email/change-code",
+  ensureAuthenticated,
+  usersController.requestEmailChange,
+);
+usersRoutes.post(
+  "/me/email/confirm",
+  ensureAuthenticated,
+  usersController.confirmEmailChange,
+);
 
 export { usersRoutes };
