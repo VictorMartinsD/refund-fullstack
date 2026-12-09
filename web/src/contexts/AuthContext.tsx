@@ -7,6 +7,7 @@ type AuthContext = {
   session: null | UserAPIResponse;
   save: (data: UserAPIResponse) => void;
   updateUserName: (name: string) => void;
+  updateUserEmail: (email: string) => void;
   remove: () => void;
 };
 
@@ -34,6 +35,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!session) return;
 
     const updatedUser = { ...session.user, name };
+
+    localStorage.setItem(
+      `${LOCAL_STORAGE_KEY}:user`,
+      JSON.stringify(updatedUser),
+    );
+    setSession({ ...session, user: updatedUser });
+  }
+
+  function updateUserEmail(email: string) {
+    if (!session) return;
+
+    const updatedUser = { ...session.user, email };
 
     localStorage.setItem(
       `${LOCAL_STORAGE_KEY}:user`,
@@ -73,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, save, updateUserName, isLoading, remove }}
+      value={{ session, save, updateUserName, updateUserEmail, isLoading, remove }}
     >
       {children}
     </AuthContext.Provider>

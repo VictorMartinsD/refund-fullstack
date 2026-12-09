@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AxiosError } from "axios";
+import { z } from "zod";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
@@ -21,6 +22,7 @@ type Feedback = {
 export function Profile() {
   const auth = useAuth();
   const currentName = auth.session?.user.name ?? "";
+  const currentEmail = auth.session?.user.email ?? "";
   const [name, setName] = useState(currentName);
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -39,6 +41,19 @@ export function Profile() {
   );
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const passwordSubmissionInProgress = useRef(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [confirmationCode, setConfirmationCode] = useState("");
+  const [emailFeedback, setEmailFeedback] = useState<Feedback | null>(null);
+  const [emailAvailability, setEmailAvailability] = useState<{
+    available: boolean;
+    reason?: string;
+  } | null>(null);
+  const [isRequestingEmailCode, setIsRequestingEmailCode] = useState(false);
+  const [isConfirmingEmail, setIsConfirmingEmail] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [resendInSeconds, setResendInSeconds] = useState(0);
+  const emailRequestInProgress = useRef(false);
+  const emailConfirmInProgress = useRef(false);
 
   const parsedName = displayNameSchema.safeParse(name);
   const canSave =
@@ -55,6 +70,49 @@ export function Profile() {
       (criterionId) => passwordCriteriaStatus[criterionId],
     ) &&
     !isChangingPassword;
+  const emailSchema = z.string().trim().email("E-mail inválido").transform((email) => email.toLowerCase());
+  const parsedNewEmail = emailSchema.safeParse(newEmail);
+  const isCurrentEmail =
+    parsedNewEmail.success && parsedNewEmail.data === currentEmail.trim().toLowerCase();
+  const canRequestEmailCode =
+    parsedNewEmail.success &&
+    !isCurrentEmail &&
+    emailAvailability?.available !== false &&
+    !isRequestingEmailCode &&
+    resendInSeconds === 0;
+
+  useEffect(() => {
+    if (resendInSeconds <= 0) return;
+
+    const timer = window.setTimeout(() => {
+      setResendInSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [resendInSeconds]);
+
+  useEffect(() => {
+    if (!parsedNewEmail.success || isCurrentEmail) {
+      setEmailAvailability(null);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const { data } = await api.get<{
+          available: boolean;
+          reason?: string;
+        }>("/users/me/email/availability", {
+          params: { email: parsedNewEmail.data },
+        });
+        setEmailAvailability(data);
+      } catch {
+        setEmailAvailability(null);
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [newEmail, parsedNewEmail.success, parsedNewEmail.data, isCurrentEmail]);
 
   const passwordCriteria = [
     {
@@ -161,6 +219,112 @@ export function Profile() {
     }
 
     return true;
+  }
+
+  async function onEmailCodeRequest(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (emailRequestInProgress.current) return;
+
+    if (!parsedNewEmail.success) {
+      setEmailFeedback({
+        type: "error",
+        message: parsedNewEmail.error.issues[0].message,
+      });
+      return;
+    }
+
+    if (isCurrentEmail) {
+      setEmailFeedback({
+        type: "error",
+        message: "Este e-mail já está associado à sua conta.",
+      });
+      return;
+    }
+
+    if (resendInSeconds > 0) {
+      setEmailFeedback({
+        type: "error",
+        message: `Aguarde ${resendInSeconds} segundos antes de reenviar o código.`,
+      });
+      return;
+    }
+
+    emailRequestInProgress.current = true;
+    setIsRequestingEmailCode(true);
+    setEmailFeedback(null);
+
+    try {
+      const { data } = await api.post<{
+        message: string;
+        resendAvailableInSeconds: number;
+      }>("/users/me/email/change-code", {
+        email: parsedNewEmail.data,
+      });
+
+      setCodeSent(true);
+      setConfirmationCode("");
+      setResendInSeconds(data.resendAvailableInSeconds);
+      setEmailFeedback({ type: "success", message: data.message });
+    } catch (error) {
+      const message =
+        error instanceof AxiosError
+          ? error.response?.data?.message ??
+            "Não foi possível enviar o código de confirmação."
+          : "Não foi possível enviar o código de confirmação.";
+
+      setEmailFeedback({ type: "error", message });
+    } finally {
+      emailRequestInProgress.current = false;
+      setIsRequestingEmailCode(false);
+    }
+  }
+
+  async function onEmailConfirm(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (emailConfirmInProgress.current) return;
+
+    if (!/^\d{6}$/.test(confirmationCode)) {
+      setEmailFeedback({
+        type: "error",
+        message: "Informe o código de 6 dígitos recebido por e-mail.",
+      });
+      return;
+    }
+
+    emailConfirmInProgress.current = true;
+    setIsConfirmingEmail(true);
+    setEmailFeedback(null);
+
+    try {
+      const { data } = await api.post<{
+        message: string;
+        user: { email: string };
+      }>("/users/me/email/confirm", {
+        code: confirmationCode,
+      });
+
+      auth.updateUserEmail(data.user.email);
+      setNewEmail("");
+      setConfirmationCode("");
+      setCodeSent(false);
+      setResendInSeconds(0);
+      setEmailFeedback({ type: "success", message: data.message });
+    } catch (error) {
+      const message =
+        error instanceof AxiosError
+          ? error.response?.data?.message ??
+            "Não foi possível confirmar o novo e-mail."
+          : "Não foi possível confirmar o novo e-mail.";
+
+      setEmailFeedback({ type: "error", message });
+    } finally {
+      emailConfirmInProgress.current = false;
+      setIsConfirmingEmail(false);
+    }
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -347,6 +511,113 @@ export function Profile() {
             </Button>
           </div>
         </form>
+      </div>
+
+      <div className="mt-6 overflow-hidden rounded-2xl border border-gray-300 bg-gray-500 shadow-sm">
+        <div className="flex items-start gap-4 border-b border-gray-300 px-5 py-5 sm:px-8 sm:py-6">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-100/10 text-green-100">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m3 7 9 6 9-6" />
+            </svg>
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">E-mail</h2>
+            <p className="mt-1 text-sm leading-5 text-gray-200">
+              Alterar o e-mail exige confirmar um código enviado ao novo endereço.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-6 px-5 py-6 sm:px-8 sm:py-8">
+          <p className="text-sm text-gray-200">
+            E-mail atual: <strong className="text-gray-100">{currentEmail}</strong>
+          </p>
+
+          <form onSubmit={onEmailCodeRequest} noValidate className="flex flex-col gap-4">
+            <Input
+              legend="Novo e-mail"
+              type="email"
+              value={newEmail}
+              autoComplete="email"
+              aria-invalid={
+                (newEmail.length > 0 && !parsedNewEmail.success) ||
+                isCurrentEmail ||
+                emailAvailability?.available === false
+              }
+              onChange={(event) => {
+                setNewEmail(event.currentTarget.value);
+                setEmailFeedback(null);
+              }}
+            />
+            {newEmail.length > 0 && (
+              <p className={`text-xs ${isCurrentEmail || !parsedNewEmail.success || emailAvailability?.available === false ? "text-red-700" : "text-gray-200"}`}>
+                {isCurrentEmail
+                  ? "Este e-mail já está associado à sua conta."
+                  : !parsedNewEmail.success
+                    ? parsedNewEmail.error.issues[0].message
+                    : emailAvailability?.reason
+                      ? emailAvailability.reason
+                    : "Endereço disponível para confirmação."}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                isLoading={isRequestingEmailCode}
+                disabled={!canRequestEmailCode}
+                className="w-full px-6 sm:w-auto"
+              >
+                {isRequestingEmailCode
+                  ? "Enviando..."
+                  : resendInSeconds > 0
+                    ? `Reenviar em ${resendInSeconds}s`
+                    : codeSent
+                      ? "Reenviar código"
+                      : "Enviar código"}
+              </Button>
+            </div>
+          </form>
+
+          {codeSent && (
+            <form onSubmit={onEmailConfirm} noValidate className="flex flex-col gap-4 border-t border-gray-300 pt-6">
+              <Input
+                legend="Código de confirmação"
+                value={confirmationCode}
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="000000"
+                onChange={(event) => {
+                  setConfirmationCode(event.currentTarget.value.replace(/\D/g, ""));
+                  setEmailFeedback(null);
+                }}
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  isLoading={isConfirmingEmail}
+                  disabled={confirmationCode.length !== 6 || isConfirmingEmail}
+                  className="w-full px-6 sm:w-auto"
+                >
+                  {isConfirmingEmail ? "Confirmando..." : "Confirmar e-mail"}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {emailFeedback && (
+            <p
+              role={emailFeedback.type === "error" ? "alert" : "status"}
+              className={`rounded-lg px-4 py-3 text-sm ${
+                emailFeedback.type === "success"
+                  ? "bg-green-100/10 text-green-100"
+                  : "bg-red-50 text-red-700"
+              }`}
+            >
+              {emailFeedback.message}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-gray-300 bg-gray-500 shadow-sm">
