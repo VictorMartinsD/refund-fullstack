@@ -1,11 +1,16 @@
 import { Request, Response } from "express";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/database/prisma";
 import { AppError } from "@/utils/AppError";
 import { compare, hash } from "bcrypt";
 import { z } from "zod";
-import { createHash, randomInt, timingSafeEqual } from "crypto";
+import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { sendEmailChangeCode } from "@/providers/email-provider";
+import { authConfig } from "@/configs/auth";
+import {
+  findUserIdByNormalizedEmail,
+  normalizeEmail,
+} from "@/utils/email";
 
 const emailChangeValidityMinutes = 15;
 const emailChangeResendSeconds = 60;
@@ -18,7 +23,7 @@ const emailSchema = z
   .transform((email) => email.toLowerCase());
 
 function hashConfirmationCode(code: string) {
-  return createHash("sha256").update(code).digest("hex");
+  return createHmac("sha256", authConfig.jwt.secret).update(code).digest("hex");
 }
 
 function confirmationCodesMatch(receivedCode: string, storedHash: string) {
@@ -62,17 +67,12 @@ class UsersController {
         .trim()
         .email({ message: "E-mail inválido" })
         .toLowerCase(),
-      password: z
-        .string()
-        .min(6, { message: "A senha deve ter pelo menos 6 dígitos" }),
-      role: z
-        .enum([UserRole.employee, UserRole.manager])
-        .default(UserRole.employee),
+      password: passwordSchema,
     });
 
-    const { name, email, password, role } = bodySchema.parse(request.body);
+    const { name, email, password } = bodySchema.parse(request.body);
 
-    const userWithSameEmail = await prisma.user.findFirst({ where: { email } });
+    const userWithSameEmail = await findUserIdByNormalizedEmail(email);
 
     if (userWithSameEmail) {
       throw new AppError("Já existe um usuário cadastrado com esse e-mail");
@@ -80,14 +80,25 @@ class UsersController {
 
     const hashedPassword = await hash(password, 8);
 
-    await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        role,
-      },
-    });
+    try {
+      await prisma.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+          role: UserRole.employee,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new AppError("Já existe um usuário cadastrado com esse e-mail", 409);
+      }
+
+      throw error;
+    }
 
     response.status(201).json();
   }
@@ -218,7 +229,7 @@ class UsersController {
       throw new AppError("Usuário não encontrado", 404);
     }
 
-    if (result.data.email === user.email) {
+    if (result.data.email === normalizeEmail(user.email)) {
       response.json({
         available: false,
         reason: "Este e-mail já está associado à sua conta.",
@@ -226,10 +237,9 @@ class UsersController {
       return;
     }
 
-    const accountWithEmail = await prisma.user.findUnique({
-      where: { email: result.data.email },
-      select: { id: true },
-    });
+    const accountWithEmail = await findUserIdByNormalizedEmail(
+      result.data.email,
+    );
 
     response.json({
       available: !accountWithEmail,
@@ -264,17 +274,14 @@ class UsersController {
 
     const newEmail = result.data.email;
 
-    if (newEmail === user.email) {
+    if (newEmail === normalizeEmail(user.email)) {
       throw new AppError(
         "Este e-mail já está associado à sua conta.",
         400,
       );
     }
 
-    const accountWithEmail = await prisma.user.findUnique({
-      where: { email: newEmail },
-      select: { id: true },
-    });
+    const accountWithEmail = await findUserIdByNormalizedEmail(newEmail);
 
     if (accountWithEmail) {
       throw new AppError(
@@ -283,44 +290,72 @@ class UsersController {
       );
     }
 
-    const existingRequest = await prisma.emailChangeRequest.findFirst({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-    });
-
-    if (
-      existingRequest &&
-      existingRequest.resendAvailableAt > new Date()
-    ) {
-      const seconds = Math.ceil(
-        (existingRequest.resendAvailableAt.getTime() - Date.now()) / 1000,
-      );
-      throw new AppError(
-        `Aguarde ${seconds} segundos antes de solicitar um novo código.`,
-        429,
-      );
-    }
-
     const code = String(randomInt(100000, 1000000));
+    const now = new Date();
     const expiresAt = new Date(
-      Date.now() + emailChangeValidityMinutes * 60 * 1000,
+      now.getTime() + emailChangeValidityMinutes * 60 * 1000,
     );
     const resendAvailableAt = new Date(
-      Date.now() + emailChangeResendSeconds * 1000,
+      now.getTime() + emailChangeResendSeconds * 1000,
     );
 
-    await prisma.$transaction([
-      prisma.emailChangeRequest.deleteMany({ where: { userId: user.id } }),
-      prisma.emailChangeRequest.create({
-        data: {
-          userId: user.id,
-          email: newEmail,
-          codeHash: hashConfirmationCode(code),
-          expiresAt,
-          resendAvailableAt,
-        },
-      }),
-    ]);
+    try {
+      await prisma.$transaction(async (transaction) => {
+        const existingRequest =
+          await transaction.emailChangeRequest.findUnique({
+            where: { userId: user.id },
+          });
+
+        if (existingRequest) {
+          if (existingRequest.resendAvailableAt > now) {
+            const seconds = Math.ceil(
+              (existingRequest.resendAvailableAt.getTime() - now.getTime()) /
+                1000,
+            );
+            throw new AppError(
+              `Aguarde ${seconds} segundos antes de solicitar um novo código.`,
+              429,
+            );
+          }
+
+          await transaction.emailChangeRequest.update({
+            where: { id: existingRequest.id },
+            data: {
+              email: newEmail,
+              codeHash: hashConfirmationCode(code),
+              expiresAt,
+              resendAvailableAt,
+              attempts: 0,
+              createdAt: now,
+            },
+          });
+          return;
+        }
+
+        await transaction.emailChangeRequest.create({
+          data: {
+            userId: user.id,
+            email: newEmail,
+            codeHash: hashConfirmationCode(code),
+            expiresAt,
+            resendAvailableAt,
+            createdAt: now,
+          },
+        });
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new AppError(
+          `Aguarde ${emailChangeResendSeconds} segundos antes de solicitar um novo código.`,
+          429,
+        );
+      }
+
+      throw error;
+    }
 
     try {
       await sendEmailChangeCode(
@@ -330,10 +365,11 @@ class UsersController {
         emailChangeValidityMinutes,
       );
     } catch (error) {
-      await prisma.emailChangeRequest.deleteMany({
-        where: { userId: user.id },
-      });
-      throw error;
+      if (error instanceof AppError) {
+        throw error;
+      }
+
+      throw new AppError("Não foi possível enviar o código de confirmação.", 502);
     }
 
     response.json({
@@ -362,9 +398,8 @@ class UsersController {
       throw new AppError("Usuário não autenticado", 401);
     }
 
-    const pendingRequest = await prisma.emailChangeRequest.findFirst({
+    const pendingRequest = await prisma.emailChangeRequest.findUnique({
       where: { userId },
-      orderBy: { createdAt: "desc" },
     });
 
     if (!pendingRequest) {
@@ -385,10 +420,50 @@ class UsersController {
     }
 
     if (!confirmationCodesMatch(result.data.code, pendingRequest.codeHash)) {
-      const attempts = pendingRequest.attempts + 1;
+      const attemptUpdate = await prisma.emailChangeRequest.updateMany({
+        where: {
+          id: pendingRequest.id,
+          attempts: { lt: emailChangeMaxAttempts },
+          expiresAt: { gt: new Date() },
+        },
+        data: { attempts: { increment: 1 } },
+      });
 
-      if (attempts >= emailChangeMaxAttempts) {
-        await prisma.emailChangeRequest.delete({
+      if (attemptUpdate.count === 0) {
+        const latestRequest = await prisma.emailChangeRequest.findUnique({
+          where: { id: pendingRequest.id },
+          select: { attempts: true },
+        });
+
+        if (
+          !latestRequest ||
+          latestRequest.attempts >= emailChangeMaxAttempts
+        ) {
+          await prisma.emailChangeRequest.deleteMany({
+            where: { id: pendingRequest.id },
+          });
+          throw new AppError(
+            "Número máximo de tentativas atingido. Solicite um novo código.",
+            429,
+          );
+        }
+
+        throw new AppError(
+          "O código expirou. Solicite o envio de um novo código.",
+          400,
+        );
+      }
+
+      const updatedRequest = await prisma.emailChangeRequest.findUnique({
+        where: { id: pendingRequest.id },
+        select: { attempts: true },
+      });
+
+      if (
+        updatedRequest &&
+        updatedRequest.attempts >= emailChangeMaxAttempts
+      ) {
+        await prisma.emailChangeRequest.deleteMany({
           where: { id: pendingRequest.id },
         });
         throw new AppError(
@@ -397,20 +472,14 @@ class UsersController {
         );
       }
 
-      await prisma.emailChangeRequest.update({
-        where: { id: pendingRequest.id },
-        data: { attempts },
-      });
-
       throw new AppError("Código incorreto.", 400);
     }
 
-    const accountWithEmail = await prisma.user.findUnique({
-      where: { email: pendingRequest.email },
-      select: { id: true },
-    });
+    const accountWithEmail = await findUserIdByNormalizedEmail(
+      pendingRequest.email,
+    );
 
-    if (accountWithEmail && accountWithEmail.id !== userId) {
+    if (accountWithEmail && accountWithEmail !== userId) {
       await prisma.emailChangeRequest.delete({
         where: { id: pendingRequest.id },
       });
@@ -420,19 +489,51 @@ class UsersController {
       );
     }
 
-    const updatedUser = await prisma.$transaction(async (transaction) => {
-      const user = await transaction.user.update({
-        where: { id: userId },
-        data: { email: pendingRequest.email },
-        select: { id: true, name: true, email: true, role: true },
-      });
+    let updatedUser;
 
-      await transaction.emailChangeRequest.deleteMany({
-        where: { userId },
-      });
+    try {
+      updatedUser = await prisma.$transaction(async (transaction) => {
+        const consumedRequest = await transaction.emailChangeRequest.deleteMany({
+          where: {
+            id: pendingRequest.id,
+            codeHash: pendingRequest.codeHash,
+            expiresAt: { gt: new Date() },
+            attempts: { lt: emailChangeMaxAttempts },
+          },
+        });
 
-      return user;
-    });
+        if (consumedRequest.count !== 1) {
+          throw new AppError(
+            "O código expirou ou já foi utilizado. Solicite um novo código.",
+            400,
+          );
+        }
+
+        const user = await transaction.user.update({
+          where: { id: userId },
+          data: { email: pendingRequest.email },
+          select: { id: true, name: true, email: true, role: true },
+        });
+
+        await transaction.emailChangeRequest.deleteMany({
+          where: { userId },
+        });
+
+        return user;
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new AppError(
+          "Este e-mail já está sendo utilizado por outra conta.",
+          409,
+        );
+      }
+
+      throw error;
+    }
 
     response.json({
       message: "E-mail atualizado com sucesso.",

@@ -64,7 +64,11 @@ class RefundsController {
         },
       },
       orderBy: { createdAt: "desc" },
-      include: { user: true },
+      include: {
+        user: {
+          select: { id: true, name: true, email: true, role: true },
+        },
+      },
     });
 
     const totalRecords = await prisma.refunds.count({
@@ -98,9 +102,20 @@ class RefundsController {
     const { id } = paramsSchema.parse(request.params);
 
     const refund = await prisma.refunds.findFirst({
-      where: { id },
-      include: { user: true },
+      where:
+        request.user?.role === "manager"
+          ? { id }
+          : { id, userId: request.user?.id },
+      include: {
+        user: {
+          select: { id: true, name: true, email: true, role: true },
+        },
+      },
     });
+
+    if (!refund) {
+      throw new AppError("Reembolso não encontrado", 404);
+    }
 
     response.json(refund);
   }

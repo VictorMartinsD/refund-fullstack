@@ -5,17 +5,28 @@ import { authConfig } from "@/configs/auth";
 import { sign } from "jsonwebtoken";
 import { compare } from "bcrypt";
 import { z } from "zod";
+import {
+  findUserIdByNormalizedEmail,
+  normalizeEmail,
+} from "@/utils/email";
 
 class SessionsController {
   async create(request: Request, response: Response) {
     const bodySchema = z.object({
-      email: z.string().email({ message: "E-mail inválido" }),
+      email: z
+        .string()
+        .trim()
+        .email({ message: "E-mail inválido" })
+        .transform(normalizeEmail),
       password: z.string(),
     });
 
     const { email, password } = bodySchema.parse(request.body);
 
-    const user = await prisma.user.findFirst({ where: { email } });
+    const userId = await findUserIdByNormalizedEmail(email);
+    const user = userId
+      ? await prisma.user.findUnique({ where: { id: userId } })
+      : null;
 
     if (!user) {
       throw new AppError("E-mail ou senha inválido!", 401);

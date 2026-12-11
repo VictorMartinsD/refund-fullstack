@@ -38,7 +38,7 @@ model User {
 
 model EmailChangeRequest {
   id                String   @id @default(uuid())
-  userId            String   @map("user_id")
+  userId            String   @unique @map("user_id")
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   email             String
   codeHash          String   @map("code_hash")
@@ -47,7 +47,6 @@ model EmailChangeRequest {
   attempts          Int      @default(0)
   createdAt         DateTime @default(now()) @map("created_at")
 
-  @@index([userId])
   @@map("email_change_requests")
 }
 

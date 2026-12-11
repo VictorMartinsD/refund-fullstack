@@ -21,5 +21,5 @@ export const errorHandling: ErrorRequestHandler = (
     return;
   }
 
-  response.status(500).json({ message: error.message });
+  response.status(500).json({ message: "Internal server error" });
 };
