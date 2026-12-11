@@ -19,6 +19,11 @@ type Feedback = {
   message: string;
 };
 
+type EmailAvailability =
+  | { email: string; status: "available" }
+  | { email: string; status: "unavailable"; message: string }
+  | { email: string; status: "error"; message: string };
+
 export function Profile() {
   const auth = useAuth();
   const currentName = auth.session?.user.name ?? "";
@@ -44,13 +49,13 @@ export function Profile() {
   const [newEmail, setNewEmail] = useState("");
   const [confirmationCode, setConfirmationCode] = useState("");
   const [emailFeedback, setEmailFeedback] = useState<Feedback | null>(null);
-  const [emailAvailability, setEmailAvailability] = useState<{
-    available: boolean;
-    reason?: string;
-  } | null>(null);
+  const [emailAvailability, setEmailAvailability] =
+    useState<EmailAvailability | null>(null);
+  const [availabilityRetry, setAvailabilityRetry] = useState(0);
   const [isRequestingEmailCode, setIsRequestingEmailCode] = useState(false);
   const [isConfirmingEmail, setIsConfirmingEmail] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState("");
   const [resendInSeconds, setResendInSeconds] = useState(0);
   const emailRequestInProgress = useRef(false);
   const emailConfirmInProgress = useRef(false);
@@ -70,14 +75,24 @@ export function Profile() {
       (criterionId) => passwordCriteriaStatus[criterionId],
     ) &&
     !isChangingPassword;
-  const emailSchema = z.string().trim().email("E-mail inválido").transform((email) => email.toLowerCase());
+  const emailSchema = z
+    .string()
+    .trim()
+    .email("E-mail inválido")
+    .transform((email) => email.toLowerCase());
   const parsedNewEmail = emailSchema.safeParse(newEmail);
   const isCurrentEmail =
-    parsedNewEmail.success && parsedNewEmail.data === currentEmail.trim().toLowerCase();
+    parsedNewEmail.success &&
+    parsedNewEmail.data === currentEmail.trim().toLowerCase();
+  const matchingEmailAvailability =
+    parsedNewEmail.success &&
+    emailAvailability?.email === parsedNewEmail.data
+      ? emailAvailability
+      : null;
   const canRequestEmailCode =
     parsedNewEmail.success &&
     !isCurrentEmail &&
-    emailAvailability?.available !== false &&
+    matchingEmailAvailability?.status === "available" &&
     !isRequestingEmailCode &&
     resendInSeconds === 0;
 
@@ -93,9 +108,11 @@ export function Profile() {
 
   useEffect(() => {
     if (!parsedNewEmail.success || isCurrentEmail) {
-      setEmailAvailability(null);
       return;
     }
+
+    const controller = new AbortController();
+    let isCurrentRequest = true;
 
     const timer = window.setTimeout(async () => {
       try {
@@ -104,15 +121,47 @@ export function Profile() {
           reason?: string;
         }>("/users/me/email/availability", {
           params: { email: parsedNewEmail.data },
+          signal: controller.signal,
         });
-        setEmailAvailability(data);
-      } catch {
-        setEmailAvailability(null);
+
+        if (!isCurrentRequest) return;
+
+        setEmailAvailability(
+          data.available
+            ? { email: parsedNewEmail.data, status: "available" }
+            : {
+                email: parsedNewEmail.data,
+                status: "unavailable",
+                message: data.reason ?? "Este e-mail não está disponível.",
+              },
+        );
+      } catch (error) {
+        if (!isCurrentRequest || controller.signal.aborted) return;
+
+        setEmailAvailability({
+          email: parsedNewEmail.data,
+          status: "error",
+          message:
+            error instanceof AxiosError
+              ? error.response?.data?.message ??
+                "Não foi possível verificar a disponibilidade do e-mail."
+              : "Não foi possível verificar a disponibilidade do e-mail.",
+        });
       }
     }, 400);
 
-    return () => window.clearTimeout(timer);
-  }, [newEmail, parsedNewEmail.success, parsedNewEmail.data, isCurrentEmail]);
+    return () => {
+      isCurrentRequest = false;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [
+    newEmail,
+    parsedNewEmail.success,
+    parsedNewEmail.data,
+    isCurrentEmail,
+    availabilityRetry,
+  ]);
 
   const passwordCriteria = [
     {
@@ -244,6 +293,18 @@ export function Profile() {
       return;
     }
 
+    if (matchingEmailAvailability?.status !== "available") {
+      setEmailFeedback({
+        type: "error",
+        message:
+          matchingEmailAvailability?.status === "unavailable" ||
+          matchingEmailAvailability?.status === "error"
+            ? matchingEmailAvailability.message
+            : "Aguarde a verificação de disponibilidade do e-mail.",
+      });
+      return;
+    }
+
     if (resendInSeconds > 0) {
       setEmailFeedback({
         type: "error",
@@ -265,6 +326,7 @@ export function Profile() {
       });
 
       setCodeSent(true);
+      setPendingEmail(parsedNewEmail.data);
       setConfirmationCode("");
       setResendInSeconds(data.resendAvailableInSeconds);
       setEmailFeedback({ type: "success", message: data.message });
@@ -311,6 +373,7 @@ export function Profile() {
       setNewEmail("");
       setConfirmationCode("");
       setCodeSent(false);
+      setPendingEmail("");
       setResendInSeconds(0);
       setEmailFeedback({ type: "success", message: data.message });
     } catch (error) {
@@ -540,26 +603,52 @@ export function Profile() {
               type="email"
               value={newEmail}
               autoComplete="email"
+              disabled={codeSent || isRequestingEmailCode}
               aria-invalid={
                 (newEmail.length > 0 && !parsedNewEmail.success) ||
                 isCurrentEmail ||
-                emailAvailability?.available === false
+                matchingEmailAvailability?.status === "unavailable" ||
+                matchingEmailAvailability?.status === "error"
               }
               onChange={(event) => {
                 setNewEmail(event.currentTarget.value);
                 setEmailFeedback(null);
+                setEmailAvailability(null);
               }}
             />
             {newEmail.length > 0 && (
-              <p className={`text-xs ${isCurrentEmail || !parsedNewEmail.success || emailAvailability?.available === false ? "text-red-700" : "text-gray-200"}`}>
+              <p
+                className={`text-xs ${
+                  isCurrentEmail ||
+                  !parsedNewEmail.success ||
+                  matchingEmailAvailability?.status === "unavailable" ||
+                  matchingEmailAvailability?.status === "error"
+                    ? "text-red-700"
+                    : "text-gray-200"
+                }`}
+              >
                 {isCurrentEmail
                   ? "Este e-mail já está associado à sua conta."
                   : !parsedNewEmail.success
                     ? parsedNewEmail.error.issues[0].message
-                    : emailAvailability?.reason
-                      ? emailAvailability.reason
-                    : "Endereço disponível para confirmação."}
+                    : !matchingEmailAvailability
+                      ? "Verificando disponibilidade..."
+                      : matchingEmailAvailability.status === "unavailable" ||
+                          matchingEmailAvailability.status === "error"
+                        ? matchingEmailAvailability.message
+                        : matchingEmailAvailability.status === "available"
+                          ? "Endereço disponível para confirmação."
+                          : null}
               </p>
+            )}
+            {matchingEmailAvailability?.status === "error" && (
+              <button
+                type="button"
+                onClick={() => setAvailabilityRetry((attempt) => attempt + 1)}
+                className="self-start text-sm font-semibold text-green-100 hover:underline"
+              >
+                Tentar verificar novamente
+              </button>
             )}
             <div className="flex justify-end">
               <Button
@@ -581,6 +670,10 @@ export function Profile() {
 
           {codeSent && (
             <form onSubmit={onEmailConfirm} noValidate className="flex flex-col gap-4 border-t border-gray-300 pt-6">
+              <p className="text-sm text-gray-200">
+                Código enviado para <strong>{pendingEmail}</strong>. Confira
+                também sua pasta de spam.
+              </p>
               <Input
                 legend="Código de confirmação"
                 value={confirmationCode}
@@ -602,6 +695,20 @@ export function Profile() {
                   {isConfirmingEmail ? "Confirmando..." : "Confirmar e-mail"}
                 </Button>
               </div>
+              {resendInSeconds === 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCodeSent(false);
+                    setPendingEmail("");
+                    setConfirmationCode("");
+                    setEmailFeedback(null);
+                  }}
+                  className="self-end text-sm font-semibold text-green-100 hover:underline"
+                >
+                  Usar outro endereço
+                </button>
+              )}
             </form>
           )}
 

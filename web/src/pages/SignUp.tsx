@@ -92,8 +92,6 @@ export function SignUp() {
       auth.save(response.data);
       navigate("/", { replace: true });
     } catch (error) {
-      console.log(error);
-
       if (error instanceof ZodError) {
         return alert(error.issues[0].message);
       }

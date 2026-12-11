@@ -27,8 +27,6 @@ export function SignIn() {
       const response = await api.post("/sessions", data);
       auth.save(response.data);
     } catch (error) {
-      console.log(error);
-
       if (error instanceof ZodError) {
         return { message: error.issues[0].message };
       }

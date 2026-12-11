@@ -71,8 +71,6 @@ export function Refund() {
 
       navigate("/confirm", { state: { fromSubmit: true } });
     } catch (error) {
-      console.log(error);
-
       if (error instanceof ZodError) {
         return alert(error.issues[0].message);
       }
@@ -98,8 +96,6 @@ export function Refund() {
       setAmount(formatCurrency(data.amount));
       setFileURL(data.filename);
     } catch (error) {
-      console.log(error);
-
       if (error instanceof AxiosError) {
         return alert(error.response?.data.message);
       }

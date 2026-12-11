@@ -38,8 +38,6 @@ export function Dashboard() {
 
       setTotalOfPage(response.data.pagination.totalPages);
     } catch (error) {
-      console.log(error);
-
       if (error instanceof AxiosError) {
         return alert(error.response?.data.message);
       }
