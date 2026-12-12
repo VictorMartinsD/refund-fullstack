@@ -1,4 +1,4 @@
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { z, ZodError } from "zod";
 import { AxiosError } from "axios";
 import { Link } from "react-router";
@@ -14,6 +14,8 @@ const signInScheme = z.object({
 
 export function SignIn() {
   const [state, formAction, isLoading] = useActionState(signIn, null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const auth = useAuth();
 
@@ -47,6 +49,8 @@ export function SignIn() {
         legend="E-mail"
         type="email"
         placeholder="seu@email.com"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
       />
 
       <Input
@@ -55,6 +59,8 @@ export function SignIn() {
         legend="Senha"
         type="password"
         placeholder="Digite sua senha"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
       />
 
       <p className="text-sm text-red-600 text-center my-3 font-medium min-h-5">
