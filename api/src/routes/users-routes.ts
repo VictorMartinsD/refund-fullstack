@@ -17,15 +17,10 @@ usersRoutes.get(
   ensureAuthenticated,
   usersController.checkEmailAvailability,
 );
-usersRoutes.post(
-  "/me/email/change-code",
+usersRoutes.patch(
+  "/me/email",
   ensureAuthenticated,
-  usersController.requestEmailChange,
-);
-usersRoutes.post(
-  "/me/email/confirm",
-  ensureAuthenticated,
-  usersController.confirmEmailChange,
+  usersController.updateEmail,
 );
 
 export { usersRoutes };

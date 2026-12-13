@@ -26,28 +26,13 @@ model User {
   email    String @unique
   password String
 
-  role                UserRole             @default(employee)
-  refunds             Refunds[]
-  emailChangeRequests EmailChangeRequest[]
+  role    UserRole  @default(employee)
+  refunds Refunds[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime? @updatedAt @map("updated_at")
 
   @@map("users")
-}
-
-model EmailChangeRequest {
-  id                String   @id @default(uuid())
-  userId            String   @unique @map("user_id")
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email             String
-  codeHash          String   @map("code_hash")
-  expiresAt         DateTime @map("expires_at")
-  resendAvailableAt DateTime @map("resend_available_at")
-  attempts          Int      @default(0)
-  createdAt         DateTime @default(now()) @map("created_at")
-
-  @@map("email_change_requests")
 }
 
 model Refunds {
