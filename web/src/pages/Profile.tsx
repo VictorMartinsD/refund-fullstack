@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AxiosError } from "axios";
+import { useNavigate } from "react-router";
 import { z } from "zod";
 import { api } from "../services/api";
 import { Button } from "../components/Button";
@@ -26,6 +27,7 @@ type EmailAvailability =
 
 export function Profile() {
   const auth = useAuth();
+  const navigate = useNavigate();
   const currentName = auth.session?.user.name ?? "";
   const currentEmail = auth.session?.user.email ?? "";
   const [name, setName] = useState(currentName);
@@ -292,16 +294,13 @@ export function Profile() {
 
     try {
       const { data } = await api.patch<{
-        message: string;
         user: { email: string };
       }>("/users/me/email", {
         email: parsedNewEmail.data,
       });
 
       auth.updateUserEmail(data.user.email);
-      setNewEmail("");
-      setEmailAvailability(null);
-      setEmailFeedback({ type: "success", message: data.message });
+      navigate("/", { replace: true });
     } catch (error) {
       const message =
         error instanceof AxiosError
@@ -344,11 +343,7 @@ export function Profile() {
       });
 
       auth.updateUserName(data.name);
-      setName(data.name);
-      setFeedback({
-        type: "success",
-        message: "Nome de exibição atualizado com sucesso.",
-      });
+      navigate("/", { replace: true });
     } catch (error) {
       const message =
         error instanceof AxiosError
@@ -377,20 +372,12 @@ export function Profile() {
     setPasswordFeedback(null);
 
     try {
-      const { data } = await api.patch<{ message: string }>(
-        "/users/me/password",
-        {
-          currentPassword,
-          newPassword,
-          newPasswordConfirm,
-        },
-      );
-
-      setCurrentPassword("");
-      setNewPassword("");
-      setNewPasswordConfirm("");
-      setPasswordCriterionErrors(noPasswordCriterionErrors);
-      setPasswordFeedback({ type: "success", message: data.message });
+      await api.patch("/users/me/password", {
+        currentPassword,
+        newPassword,
+        newPasswordConfirm,
+      });
+      navigate("/", { replace: true });
     } catch (error) {
       const message =
         error instanceof AxiosError

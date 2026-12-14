@@ -8,7 +8,9 @@ export function Header() {
 
   return (
     <header className="w-full flex justify-between">
-      <img src={logoSvg} alt="Logo" className="my-8" />
+      <Link to="/" aria-label="Voltar para a página inicial">
+        <img src={logoSvg} alt="Refund" className="my-8" />
+      </Link>
 
       <div className="flex items-center gap-3">
         <Link
