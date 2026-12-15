@@ -255,7 +255,7 @@ export function Profile() {
     return true;
   }
 
-  async function onEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onEmailSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (emailUpdateInProgress.current) return;
@@ -315,7 +315,7 @@ export function Profile() {
     }
   }
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!parsedName.success) {
@@ -357,7 +357,7 @@ export function Profile() {
     }
   }
 
-  async function onPasswordSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onPasswordSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (

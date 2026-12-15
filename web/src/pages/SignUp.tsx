@@ -46,7 +46,7 @@ export function SignUp() {
   const auth = useAuth();
   const navigate = useNavigate();
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
 
     setCriterionErrors(
