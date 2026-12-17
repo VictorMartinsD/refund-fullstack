@@ -33,7 +33,7 @@ O problema central é reunir em um único fluxo os dados da despesa, o perfil do
 ## 🖼️ Preview
 
 <div align="center">
-<img src="./web/public/preview.png" alt="Preview da aplicação refund-fullstack em desktop" width="900">
+<img src="./web/public/refund-fullstack-preview.gif" alt="Preview da aplicação refund-fullstack em desktop" width="900">
 </div>
 
 <details>
@@ -352,7 +352,7 @@ The core problem is bringing expense details and their receipts into one record 
 ## 🖼️ Preview
 
 <div align="center">
-<img src="./web/public/preview.png" alt="Desktop preview of the refund-fullstack application" width="900">
+<img src="./web/public/refund-fullstack-preview.gif" alt="Desktop preview of the refund-fullstack application" width="900">
 </div>
 
 <details>
